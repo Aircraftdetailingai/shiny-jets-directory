@@ -4,49 +4,14 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import type { GlobeFocus } from '@/components/Globe';
 import { Detailer, detailerSlug, detailerPlace, detailerCoords, distanceMiles } from '@/lib/detailer';
+import { searchDirectory } from '@/lib/search';
 
 const Globe = dynamic(() => import('@/components/Globe'), { ssr: false });
 
 const CRM_URL = process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.shinyjets.com';
 const DIRECTORY_API = '/api/detailers';
 
-const US_STATES: Record<string, string> = {
-  ALABAMA: 'AL', ALASKA: 'AK', ARIZONA: 'AZ', ARKANSAS: 'AR', CALIFORNIA: 'CA', COLORADO: 'CO', CONNECTICUT: 'CT',
-  DELAWARE: 'DE', FLORIDA: 'FL', GEORGIA: 'GA', HAWAII: 'HI', IDAHO: 'ID', ILLINOIS: 'IL', INDIANA: 'IN', IOWA: 'IA',
-  KANSAS: 'KS', KENTUCKY: 'KY', LOUISIANA: 'LA', MAINE: 'ME', MARYLAND: 'MD', MASSACHUSETTS: 'MA', MICHIGAN: 'MI',
-  MINNESOTA: 'MN', MISSISSIPPI: 'MS', MISSOURI: 'MO', MONTANA: 'MT', NEBRASKA: 'NE', NEVADA: 'NV', 'NEW HAMPSHIRE': 'NH',
-  'NEW JERSEY': 'NJ', 'NEW MEXICO': 'NM', 'NEW YORK': 'NY', 'NORTH CAROLINA': 'NC', 'NORTH DAKOTA': 'ND', OHIO: 'OH',
-  OKLAHOMA: 'OK', OREGON: 'OR', PENNSYLVANIA: 'PA', 'RHODE ISLAND': 'RI', 'SOUTH CAROLINA': 'SC', 'SOUTH DAKOTA': 'SD',
-  TENNESSEE: 'TN', TEXAS: 'TX', UTAH: 'UT', VERMONT: 'VT', VIRGINIA: 'VA', WASHINGTON: 'WA', 'WEST VIRGINIA': 'WV',
-  WISCONSIN: 'WI', WYOMING: 'WY', 'DISTRICT OF COLUMBIA': 'DC', 'PUERTO RICO': 'PR',
-};
-
-// Match a free-text query against a detailer's city / state (region).
-// Accepts "Chino", "Las Vegas", "FL", "Florida", "Chino, CA".
-function placeMatches(d: Detailer, raw: string): boolean {
-  const q = raw.trim().toUpperCase().replace(/\s+/g, ' ');
-  if (!q) return false;
-  const city = (d.city || '').toUpperCase();
-  const region = (d.region || '').toUpperCase();
-  const [cPart, sPart] = q.split(',').map((x) => x.trim());
-  if (sPart !== undefined) {
-    const st = US_STATES[sPart] || sPart;
-    return !!city && city.includes(cPart) && region === st;
-  }
-  const st = US_STATES[q] || (q.length === 2 ? q : null);
-  if (st && region === st) return true;
-  return q.length >= 3 && !!city && city.includes(q);
-}
-
 type SearchInfo = { matches: Detailer[]; message: string | null } | null;
-
-// Match a searched code against a detailer's home_airport, tolerating the
-// K-prefix convention (KHII vs HII, YHM vs KYHM).
-function airportMatches(homeAirport: string, code: string): boolean {
-  const ha = (homeAirport || '').toUpperCase();
-  if (!ha) return false;
-  return ha === code || ha === `K${code}` || (code.startsWith('K') && ha === code.slice(1));
-}
 
 function DetailerRow({ d, onFocus }: { d: Detailer; onFocus?: (d: Detailer) => void }) {
   const slug = detailerSlug(d);
@@ -117,29 +82,20 @@ export default function DirectoryClient() {
   const handleSearch = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      const code = search.trim().toUpperCase();
-      if (code.length < 2) return;
+      const raw = search.trim();
+      const code = raw.toUpperCase();
+      if (raw.length < 2) return;
 
-      const matches = detailers.filter((d) => airportMatches(d.home_airport, code));
+      const matches = searchDirectory(detailers, raw);
       if (matches.length > 0) {
         const withCoords = matches.find((m) => detailerCoords(m));
         const c = withCoords ? detailerCoords(withCoords) : null;
-        if (c) setFocus({ lat: c[0], lng: c[1], code: (matches[0].home_airport || code).toUpperCase() });
+        if (c) setFocus({ lat: c[0], lng: c[1], code: (withCoords!.home_airport || code).toUpperCase() });
         setSearchInfo({ matches, message: null });
         return;
       }
-
-      // Not an airport hit — try city / state names.
-      const placeHits = detailers.filter((d) => placeMatches(d, search));
-      if (placeHits.length > 0) {
-        const withCoords = placeHits.find((m) => detailerCoords(m));
-        const c = withCoords ? detailerCoords(withCoords) : null;
-        if (c) setFocus({ lat: c[0], lng: c[1], code: (withCoords!.home_airport || '').toUpperCase() });
-        setSearchInfo({ matches: placeHits, message: null });
-        return;
-      }
       if (!/^[A-Z0-9-]{2,7}$/.test(code)) {
-        setSearchInfo({ matches: [], message: `No detailers found for "${search.trim()}".` });
+        setSearchInfo({ matches: [], message: `No detailers found for "${raw}".` });
         return;
       }
 
@@ -181,17 +137,21 @@ export default function DirectoryClient() {
   }, []);
 
   const filtered = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    const list = q
-      ? detailers.filter(
-          (d) =>
-            (d.company || '').toLowerCase().includes(q) ||
-            (d.name || '').toLowerCase().includes(q) ||
-            (d.home_airport || '').toLowerCase().includes(q) ||
-            (detailerPlace(d) || '').toLowerCase().includes(q),
-        )
-      : detailers;
-    return list;
+    const q = filter.trim();
+    if (!q) return detailers;
+    // One character stays a plain contains-check; Fuse needs two to rank typos.
+    if (q.length < 2) {
+      const needle = q.toLowerCase();
+      return detailers.filter(
+        (d) =>
+          (d.company || '').toLowerCase().includes(needle) ||
+          (d.name || '').toLowerCase().includes(needle) ||
+          (d.home_airport || '').toLowerCase().includes(needle) ||
+          (d.airport_name || '').toLowerCase().includes(needle) ||
+          (detailerPlace(d) || '').toLowerCase().includes(needle),
+      );
+    }
+    return searchDirectory(detailers, q, { includeShopName: true });
   }, [detailers, filter]);
 
   const loading = dataLoading || !globeReady;
@@ -216,7 +176,7 @@ export default function DirectoryClient() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Airport code, city or state (KTEB, Chino, Florida)"
+              placeholder="Airport code, name, or city (KTEB, Teterboro, Chino)"
               className="flex-1 px-4 py-2.5 rounded-lg bg-white/[0.06] border border-white/10 text-white text-sm placeholder-white/30 outline-none focus:border-blue-500/50 transition-colors"
             />
             <button type="submit" className="px-5 py-2.5 rounded-lg bg-blue-500 text-white text-sm font-medium hover:bg-blue-600 transition-colors">Search</button>
@@ -277,7 +237,7 @@ export default function DirectoryClient() {
                 type="text"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
-                placeholder="Filter by name or airport"
+                placeholder="Name, airport, or city"
                 className="w-full px-3 py-2 rounded-lg bg-white/[0.06] border border-white/10 text-white text-xs placeholder-white/30 outline-none focus:border-blue-500/50"
               />
             </div>

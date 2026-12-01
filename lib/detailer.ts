@@ -24,6 +24,7 @@ export interface Detailer {
   lng?: number | null;
   city?: string | null;
   region?: string | null;
+  airport_name?: string | null;
 }
 
 export function detailerSlug(d: Detailer): string {

@@ -3,7 +3,16 @@
 import { useRef, useEffect, useCallback, useState, type CSSProperties } from 'react';
 import AIRPORTS from '@/lib/airports';
 import { feature } from 'topojson-client';
-import { Detailer, detailerSlug, detailerPlace, detailerCoords as coordsFromDetailer, distanceMiles } from '@/lib/detailer';
+import { Detailer, detailerSlug, detailerPlace, detailerCoords as coordsFromDetailer } from '@/lib/detailer';
+import {
+  CAMERA_DISTANCE,
+  GLOBE_RADIUS,
+  cameraDistanceForZoom,
+  createClusterIndex,
+  zoomFromCameraDistance,
+  type ClusterPoint,
+  type MapCluster,
+} from '@/lib/cluster';
 
 const CRM_URL = process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.shinyjets.com';
 
@@ -16,59 +25,26 @@ function detailerCoords(d: Detailer): [number, number] | null {
   return coords || null;
 }
 
-interface Cluster {
-  lat: number;
-  lng: number;
-  detailers: Detailer[];
-}
-
 const PLAN_TIER: Record<string, number> = { enterprise: 3, business: 2, pro: 1, free: 0 };
 
 function sortByTier(detailers: Detailer[]): Detailer[] {
   return [...detailers].sort((a, b) => (PLAN_TIER[b.plan] || 0) - (PLAN_TIER[a.plan] || 0));
 }
 
-// Continuous cluster radius: close camera → 0 miles (only same-airport merges),
-// far camera → up to 600 miles. So zooming in progressively de-clusters.
-function clusterThresholdMiles(cameraZ: number): number {
-  const t = Math.max(0, Math.min(1, (cameraZ - 1.5) / (5.5 - 1.5)));
-  return t * 600;
+function shortestAngle(current: number, target: number): number {
+  const tau = Math.PI * 2;
+  let diff = ((target - current) % tau + tau) % tau;
+  if (diff > Math.PI) diff -= tau;
+  return current + diff;
 }
 
-function buildClusters(detailers: Detailer[], cameraZ: number): Cluster[] {
-  const threshold = clusterThresholdMiles(cameraZ);
-  const points: { lat: number; lng: number; detailer: Detailer }[] = [];
-  for (const d of detailers) {
-    const coords = detailerCoords(d);
-    if (!coords) continue;
-    points.push({ lat: coords[0], lng: coords[1], detailer: d });
-  }
-
-  const clusters: Cluster[] = [];
-  const used = new Set<number>();
-
-  for (let i = 0; i < points.length; i++) {
-    if (used.has(i)) continue;
-    const seed = points[i];
-    const group: Detailer[] = [seed.detailer];
-    used.add(i);
-    let centerLat = seed.lat;
-    let centerLng = seed.lng;
-    for (let j = i + 1; j < points.length; j++) {
-      if (used.has(j)) continue;
-      const p = points[j];
-      const dist = distanceMiles(centerLat, centerLng, p.lat, p.lng);
-      if (dist <= threshold) {
-        group.push(p.detailer);
-        used.add(j);
-        centerLat = (centerLat * (group.length - 1) + p.lat) / group.length;
-        centerLng = (centerLng * (group.length - 1) + p.lng) / group.length;
-      }
-    }
-    clusters.push({ lat: centerLat, lng: centerLng, detailers: group });
-  }
-
-  return clusters;
+function rotationFor(lat: number, lng: number): { x: number; y: number } {
+  // three-globe puts lng 0 at +Z. Yaw faces that longitude; a half-pitch keeps
+  // the old "not perfectly centered" tilt.
+  return {
+    y: -lng * (Math.PI / 180),
+    x: Math.max(-1.2, Math.min(1.2, lat * (Math.PI / 180) * 0.5)),
+  };
 }
 
 export interface GlobeFocus {
@@ -83,7 +59,6 @@ interface GlobeProps {
   onReady?: () => void;
 }
 
-// Cached GeoJSON features so we only fetch once
 let cachedFeatures: any[] | null = null;
 
 async function loadCountries(): Promise<any[]> {
@@ -167,12 +142,21 @@ function drawGlobeTexture(features: any[]): HTMLCanvasElement {
   return canvas;
 }
 
-// React state describing which card is open. Position is applied imperatively
-// (see updateCardScreenPosition) so rotation/zoom don't thrash React.
 type CardState =
   | { kind: 'single'; detailer: Detailer; sticky: boolean }
   | { kind: 'cluster'; detailers: Detailer[]; area: string; sticky: boolean }
   | null;
+
+function areaLabel(cluster: MapCluster<Detailer>): string {
+  const withPlace = cluster.items.find((d) => detailerPlace(d));
+  return withPlace ? (detailerPlace(withPlace) as string) : `${cluster.items.length} detailers`;
+}
+
+function sameMembers(a: Detailer[], b: Detailer[]): boolean {
+  if (a.length !== b.length) return false;
+  const ids = new Set(a.map((d) => d.id));
+  return b.every((d) => ids.has(d.id));
+}
 
 export default function Globe({ detailers, focus, onReady }: GlobeProps) {
   const mountRef = useRef<HTMLDivElement>(null);
@@ -180,15 +164,13 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
   const sceneRef = useRef<any>(null);
   const detailersRef = useRef(detailers);
   detailersRef.current = detailers;
+  const rebuildRef = useRef<(() => void) | null>(null);
 
   const [card, setCard] = useState<CardState>(null);
   const cardStickyRef = useRef(false);
   cardStickyRef.current = !!card?.sticky;
-  // Card state mirrored to a ref so the animation loop (which can't read React
-  // state) can anchor/hide the card each frame.
   const cardStateRef = useRef<CardState>(null);
   cardStateRef.current = card;
-  // The pin group whose screen position the card is anchored to.
   const activeGroupRef = useRef<any>(null);
   const hideTimerRef = useRef<any>(null);
   const readyFiredRef = useRef(false);
@@ -219,163 +201,89 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
   useEffect(() => {
     if (!mountRef.current) return;
     const el = mountRef.current;
-    let frameId: number;
+    let frameId = 0;
     let disposed = false;
 
     (async () => {
       const THREE = await import('three');
+      // three-globe reads `window` at import time, so it stays inside this
+      // client-only effect (the page also loads Globe with ssr: false).
+      const { default: ThreeGlobe } = await import('three-globe');
       if (disposed || !mountRef.current) return;
-
-      function latLngToVector3(lat: number, lng: number, radius: number) {
-        const phi = (90 - lat) * (Math.PI / 180);
-        const theta = (lng + 180) * (Math.PI / 180);
-        return new THREE.Vector3(
-          -(radius * Math.sin(phi) * Math.cos(theta)),
-          radius * Math.cos(phi),
-          radius * Math.sin(phi) * Math.sin(theta)
-        );
-      }
 
       const w = el.clientWidth || 800;
       const h = el.clientHeight || 600;
+      const isMobile = () => typeof window !== 'undefined' && window.innerWidth < 768;
+      const cameraZForViewport = () => (isMobile() ? CAMERA_DISTANCE.mobile : CAMERA_DISTANCE.desktop);
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setSize(w, h);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setClearColor(0x000000, 0);
       el.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 1000);
-      const isMobile = () => typeof window !== 'undefined' && window.innerWidth < 768;
-      const cameraZForViewport = () => (isMobile() ? 4.5 : 3.5);
+      const camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 5000);
       camera.position.z = cameraZForViewport();
 
-      const ambient = new THREE.AmbientLight(0xffffff, 2.0);
-      scene.add(ambient);
+      scene.add(new THREE.AmbientLight(0xffffff, 2.0));
       const keyLight = new THREE.DirectionalLight(0xffffff, 2.5);
-      keyLight.position.set(5, 3, 5);
+      keyLight.position.set(500, 300, 500);
       scene.add(keyLight);
       const fillLight = new THREE.DirectionalLight(0x6699ff, 1.0);
-      fillLight.position.set(-5, -3, 5);
+      fillLight.position.set(-500, -300, 500);
       scene.add(fillLight);
       const pointLight = new THREE.PointLight(0x4488ff, 0.3);
-      pointLight.position.set(0, 0, 10);
+      pointLight.position.set(0, 0, 1000);
       scene.add(pointLight);
 
       const features = await loadCountries();
-      if (disposed) return;
+      if (disposed) {
+        renderer.dispose();
+        if (el.contains(renderer.domElement)) el.removeChild(renderer.domElement);
+        return;
+      }
+
+      const globe = new ThreeGlobe({ animateIn: false })
+        .showAtmosphere(false)
+        .showGraticules(false)
+        .globeCurvatureResolution(4);
+
       const canvasTex = drawGlobeTexture(features);
       const canvasTexture = new THREE.CanvasTexture(canvasTex);
       canvasTexture.colorSpace = THREE.SRGBColorSpace;
       canvasTexture.needsUpdate = true;
+      const material = globe.globeMaterial() as import('three').MeshPhongMaterial;
+      material.map = canvasTexture;
+      material.color = new THREE.Color(0xffffff);
+      material.shininess = 5;
+      material.needsUpdate = true;
 
-      const globeRadius = 1.0;
-      const globeGeom = new THREE.SphereGeometry(globeRadius, 64, 64);
-      const globeMat = new THREE.MeshPhongMaterial({ map: canvasTexture, shininess: 5 });
-      const globe = new THREE.Mesh(globeGeom, globeMat);
-      scene.add(globe);
-
-      const glowGeom = new THREE.SphereGeometry(globeRadius * 1.03, 64, 64);
-      const glowMat = new THREE.MeshBasicMaterial({ color: 0x0088cc, transparent: true, opacity: 0.12, side: THREE.BackSide });
-      scene.add(new THREE.Mesh(glowGeom, glowMat));
-      const rimGeom = new THREE.SphereGeometry(globeRadius * 1.08, 64, 64);
-      const rimMat = new THREE.MeshBasicMaterial({ color: 0x0099dd, transparent: true, opacity: 0.06, side: THREE.BackSide });
-      scene.add(new THREE.Mesh(rimGeom, rimMat));
-
-      type PinEntry = { sphere: any; hit: any; group: any; cluster: Cluster };
-      const pinsContainer = new THREE.Group();
-      globe.add(pinsContainer);
-      const pins: PinEntry[] = [];
-
-      function clearPins() {
-        for (const p of pins) {
-          pinsContainer.remove(p.group);
-          p.group.traverse((obj: any) => {
-            if (obj.geometry) obj.geometry.dispose();
-            if (obj.material) {
-              if (Array.isArray(obj.material)) obj.material.forEach((m: any) => m.dispose());
-              else obj.material.dispose();
-            }
-          });
-        }
-        pins.length = 0;
-      }
-
-      function buildPins() {
-        clearPins();
-        const clusters = buildClusters(detailersRef.current, camera.position.z);
-
-        for (const cluster of clusters) {
-          const { lat, lng, detailers: items } = cluster;
-          const pos = latLngToVector3(lat, lng, globeRadius * 1.005);
-          const group = new THREE.Group();
-          group.position.copy(pos);
-
-          let pinRadius: number;
-          let pinColor: number;
-          let pinEmissive: number;
-          if (items.length === 1) {
-            pinRadius = 0.014;
-            pinColor = 0x0081b8;
-            pinEmissive = 0x004488;
-          } else if (items.length <= 3) {
-            pinRadius = 0.02;
-            pinColor = 0xeab308;
-            pinEmissive = 0x6b4f00;
-          } else {
-            pinRadius = 0.026;
-            pinColor = 0xeab308;
-            pinEmissive = 0x6b4f00;
-          }
-
-          const sphereGeom = new THREE.SphereGeometry(pinRadius, 16, 16);
-          const sphereMat = new THREE.MeshPhongMaterial({ color: pinColor, emissive: pinEmissive, emissiveIntensity: 0.3, shininess: 80 });
-          const sphere = new THREE.Mesh(sphereGeom, sphereMat);
-          group.add(sphere);
-
-          const dotGeom = new THREE.SphereGeometry(pinRadius * 0.45, 8, 8);
-          const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-          group.add(new THREE.Mesh(dotGeom, dotMat));
-
-          if (items.length > 1) {
-            const ringGeom = new THREE.RingGeometry(pinRadius * 1.4, pinRadius * 1.7, 24);
-            const ringMat = new THREE.MeshBasicMaterial({ color: pinColor, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
-            const ring = new THREE.Mesh(ringGeom, ringMat);
-            ring.lookAt(new THREE.Vector3(0, 0, 0));
-            group.add(ring);
-          }
-
-          // Invisible hit sphere ~3x the visual radius so pins are easy to
-          // hover/click. Kept visible=true (raycaster skips visible=false) but
-          // fully transparent so it never renders.
-          const hitGeom = new THREE.SphereGeometry(pinRadius * 3, 12, 12);
-          const hitMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
-          const hit = new THREE.Mesh(hitGeom, hitMat);
-          group.add(hit);
-
-          group.lookAt(new THREE.Vector3(0, 0, 0));
-          pinsContainer.add(group);
-          pins.push({ sphere, hit, group, cluster });
-        }
-
-        if (!readyFiredRef.current) {
-          readyFiredRef.current = true;
-          onReadyRef.current?.();
-        }
-      }
-
-      buildPins();
-
-      sceneRef.current = {
-        renderer, scene, camera, globe, pins, pinsContainer, buildPins, latLngToVector3, globeRadius,
-        autoRotate: true,
-        targetRotation: null as null | { x: number; y: number },
-        zoomTarget: null as null | number,
-        lastClusterZ: camera.position.z,
-        lastInteraction: Date.now(),
-        hoveredGroup: null as any,
-        pendingFocus: null as null | GlobeFocus,
+      // Same soft halo as the previous globe (two backside shells).
+      const addGlow = (radius: number, color: number, opacity: number) => {
+        const mesh = new THREE.Mesh(
+          new THREE.SphereGeometry(radius, 64, 64),
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.BackSide, depthWrite: false }),
+        );
+        mesh.raycast = () => {};
+        globe.add(mesh);
       };
+      addGlow(GLOBE_RADIUS * 1.03, 0x0088cc, 0.12);
+      addGlow(GLOBE_RADIUS * 1.08, 0x0099dd, 0.06);
+
+      globe.traverse((obj) => {
+        const mesh = obj as import('three').Mesh;
+        if (mesh.material === material) mesh.userData.isGlobeSurface = true;
+        if ((obj as { __globeObjType?: string }).__globeObjType === 'atmosphere') {
+          obj.visible = false;
+          obj.raycast = () => {};
+        }
+      });
+
+      // Prime meridian faces +Z in three-globe. Start on the Americas, which is
+      // what the previous globe showed at rest.
+      globe.rotation.y = Math.PI / 2;
+      scene.add(globe);
 
       const raycaster = new THREE.Raycaster();
       const mouse = new THREE.Vector2();
@@ -383,85 +291,240 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
       const tmpCenter = new THREE.Vector3();
       const tmpCam = new THREE.Vector3();
 
-      const markInteraction = () => {
-        if (sceneRef.current) {
-          sceneRef.current.autoRotate = false;
-          sceneRef.current.lastInteraction = Date.now();
+      let pinGroups: import('three').Object3D[] = [];
+      const createdPins: import('three').Object3D[] = [];
+      let clusterIndex = createClusterIndex<Detailer>([]);
+      let lastZoomFloor = Math.floor(zoomFromCameraDistance(camera.position.z));
+      let clusterRebuildTimer: ReturnType<typeof setTimeout> | null = null;
+      let pinSync = 0;
+      let pinsSynced = false;
+
+      const toPoints = (list: Detailer[]): ClusterPoint<Detailer>[] => {
+        const out: ClusterPoint<Detailer>[] = [];
+        for (const d of list) {
+          const coords = detailerCoords(d);
+          if (!coords) continue;
+          out.push({ id: String(d.id), lat: coords[0], lng: coords[1], item: d });
+        }
+        return out;
+      };
+
+      const disposePins = (groups: import('three').Object3D[]) => {
+        for (const group of groups) {
+          group.traverse((obj) => {
+            const mesh = obj as import('three').Mesh;
+            if (mesh.geometry) mesh.geometry.dispose();
+            const mat = mesh.material;
+            if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+            else if (mat) mat.dispose();
+          });
         }
       };
 
-      // Pick the front-most pin under the cursor. The globe mesh is included as
-      // an occluder: if the globe surface is nearer than the pin, the pin is on
-      // the far hemisphere and is ignored.
-      const pickPin = (clientX: number, clientY: number): PinEntry | null => {
-        if (!sceneRef.current) return null;
+      const makePin = (cluster: MapCluster<Detailer>) => {
+        const count = cluster.items.length;
+        const pinRadius = count === 1 ? 1.4 : count <= 3 ? 2.0 : 2.6;
+        const pinColor = count === 1 ? 0x0081b8 : 0xeab308;
+        const pinEmissive = count === 1 ? 0x004488 : 0x6b4f00;
+        const group = new THREE.Group();
+        group.userData.isPin = true;
+        group.userData.cluster = cluster;
+
+        const sphere = new THREE.Mesh(
+          new THREE.SphereGeometry(pinRadius, 16, 16),
+          new THREE.MeshPhongMaterial({ color: pinColor, emissive: pinEmissive, emissiveIntensity: 0.3, shininess: 80 }),
+        );
+        sphere.position.z = pinRadius * 0.65;
+        group.add(sphere);
+
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(pinRadius * 0.45, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xffffff }),
+        );
+        dot.position.z = pinRadius * 1.25;
+        group.add(dot);
+
+        if (count > 1) {
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(pinRadius * 1.4, pinRadius * 1.7, 24),
+            new THREE.MeshBasicMaterial({ color: pinColor, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
+          );
+          ring.position.z = 0.35;
+          group.add(ring);
+        }
+
+        const hit = new THREE.Mesh(
+          new THREE.SphereGeometry(pinRadius * 3, 10, 10),
+          new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }),
+        );
+        hit.position.z = pinRadius;
+        group.add(hit);
+        createdPins.push(group);
+        return group;
+      };
+
+      const collectPins = () => {
+        const found: import('three').Object3D[] = [];
+        globe.traverse((obj) => {
+          if (obj.userData?.isPin) found.push(obj);
+        });
+        return found;
+      };
+
+      const reanchorCard = () => {
+        const c = cardStateRef.current;
+        if (!c) {
+          activeGroupRef.current = null;
+          return;
+        }
+        const wantId = c.kind === 'single' ? c.detailer.id : c.detailers[0]?.id;
+        const match = pinGroups.find((g) =>
+          (g.userData.cluster as MapCluster<Detailer>).items.some((d) => d.id === wantId),
+        );
+        if (!match) {
+          activeGroupRef.current = null;
+          if (!cardStickyRef.current) closeCard();
+          return;
+        }
+        activeGroupRef.current = match;
+        const cluster = match.userData.cluster as MapCluster<Detailer>;
+        if (c.kind === 'cluster' && c.sticky && !sameMembers(c.detailers, cluster.items)) {
+          if (cluster.items.length === 1) setCard({ kind: 'single', detailer: cluster.items[0], sticky: true });
+          else setCard({ kind: 'cluster', detailers: sortByTier(cluster.items), area: areaLabel(cluster), sticky: true });
+        }
+      };
+
+      // three-globe applies objectsData on a 1ms debounce, so pin meshes exist
+      // on the next turn — not when objectsData() returns.
+      const syncPins = (generation: number) => {
+        if (disposed || generation !== pinSync) return;
+        pinGroups = collectPins();
+        const live = new Set(pinGroups);
+        disposePins(createdPins.filter((group) => !live.has(group)));
+        createdPins.length = 0;
+        createdPins.push(...pinGroups);
+        pinsSynced = true;
+        reanchorCard();
+        if (!readyFiredRef.current) {
+          readyFiredRef.current = true;
+          onReadyRef.current?.();
+        }
+      };
+
+      const rebuildPins = () => {
+        const generation = ++pinSync;
+        pinsSynced = false;
+        const clusters = clusterIndex.atCameraDistance(camera.position.z);
+        globe
+          .objectLat('lat')
+          .objectLng('lng')
+          .objectAltitude(0)
+          .objectFacesSurface(true)
+          .objectThreeObject((d: object) => makePin(d as MapCluster<Detailer>))
+          .objectsData(clusters);
+        lastZoomFloor = Math.floor(zoomFromCameraDistance(camera.position.z));
+        setTimeout(() => syncPins(generation), 32);
+      };
+
+      const rebuildIndex = () => {
+        clusterIndex = createClusterIndex(toPoints(detailersRef.current));
+        rebuildPins();
+      };
+      rebuildRef.current = rebuildIndex;
+      rebuildIndex();
+
+      sceneRef.current = {
+        renderer,
+        scene,
+        camera,
+        globe,
+        autoRotate: true,
+        targetRotation: null as null | { x: number; y: number },
+        zoomTarget: null as null | number,
+        lastInteraction: Date.now(),
+        hoveredGroup: null as any,
+        pendingFocus: null as null | GlobeFocus,
+        clusterIndex: () => clusterIndex,
+        rebuildPins,
+      };
+
+      const markInteraction = () => {
+        if (!sceneRef.current) return;
+        sceneRef.current.autoRotate = false;
+        sceneRef.current.lastInteraction = Date.now();
+      };
+
+      const pickPin = (clientX: number, clientY: number): { group: import('three').Object3D; cluster: MapCluster<Detailer> } | null => {
         const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height) return null;
         mouse.x = ((clientX - rect.left) / rect.width) * 2 - 1;
         mouse.y = -((clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(mouse, camera);
-        const objs = [globe, ...pins.map((p) => p.hit)];
-        const hits = raycaster.intersectObjects(objs, false);
-        let pinHit: PinEntry | null = null;
-        let pinDist = Infinity;
-        let globeDist = Infinity;
-        for (const hh of hits) {
-          if (hh.object === globe) {
-            if (hh.distance < globeDist) globeDist = hh.distance;
-          } else {
-            const p = pins.find((pp) => pp.hit === hh.object);
-            if (p && hh.distance < pinDist) {
-              pinDist = hh.distance;
-              pinHit = p;
-            }
+        const hits = raycaster.intersectObject(globe, true);
+        for (const hit of hits) {
+          let obj: import('three').Object3D | null = hit.object;
+          let pin: import('three').Object3D | null = null;
+          while (obj) {
+            if (obj.userData?.isGlobeSurface) return null;
+            if (obj.userData?.isPin) pin = obj;
+            obj = obj.parent;
           }
+          if (pin) return { group: pin, cluster: pin.userData.cluster as MapCluster<Detailer> };
         }
-        if (pinHit && pinDist <= globeDist + 1e-4) return pinHit;
         return null;
       };
 
-      const areaLabel = (cluster: Cluster): string => {
-        const withPlace = cluster.detailers.find((d) => detailerPlace(d));
-        return withPlace ? (detailerPlace(withPlace) as string) : `${cluster.detailers.length} detailers`;
+      const openCardForPin = (group: import('three').Object3D, cluster: MapCluster<Detailer>, sticky: boolean) => {
+        activeGroupRef.current = group;
+        clearHideTimer();
+        if (cluster.items.length === 1) setCard({ kind: 'single', detailer: cluster.items[0], sticky });
+        else setCard({ kind: 'cluster', detailers: sortByTier(cluster.items), area: areaLabel(cluster), sticky });
       };
 
-      // Dev-only test hook: expose live pin screen positions so a browser test
-      // can hover/click exact pins inside the WebGL canvas. Dead-code-eliminated
-      // from production bundles (NODE_ENV is inlined at build time).
+      const zoomTowardCluster = (cluster: MapCluster<Detailer>) => {
+        if (!sceneRef.current) return;
+        const facing = rotationFor(cluster.lat, cluster.lng);
+        sceneRef.current.targetRotation = { x: facing.x, y: shortestAngle(globe.rotation.y, facing.y) };
+        sceneRef.current.autoRotate = false;
+        let target = camera.position.z * 0.7;
+        if (cluster.clusterId != null) {
+          target = Math.min(target, cameraDistanceForZoom(clusterIndex.expansionZoom(cluster.clusterId)));
+        }
+        sceneRef.current.zoomTarget = Math.max(CAMERA_DISTANCE.min, Math.min(CAMERA_DISTANCE.max, target));
+      };
+
       if (process.env.NODE_ENV !== 'production') {
         (window as any).__globe = {
           getPins: () =>
-            pins.map((p) => {
-              p.group.getWorldPosition(tmpV);
+            pinGroups.map((group) => {
+              const cluster = group.userData.cluster as MapCluster<Detailer>;
+              group.getWorldPosition(tmpV);
               globe.getWorldPosition(tmpCenter);
               camera.getWorldPosition(tmpCam);
               const facing = tmpCam.clone().sub(tmpV).dot(tmpV.clone().sub(tmpCenter)) > 0;
               const proj = tmpV.clone().project(camera);
               const rect = el.getBoundingClientRect();
               return {
-                count: p.cluster.detailers.length,
-                company: p.cluster.detailers[0]?.company || '',
-                codes: p.cluster.detailers.map((d) => d.home_airport),
+                count: cluster.count,
+                company: cluster.items[0]?.company || '',
+                codes: cluster.items.map((d) => d.home_airport),
                 front: facing && proj.z <= 1,
                 x: rect.left + (proj.x * 0.5 + 0.5) * rect.width,
                 y: rect.top + (-proj.y * 0.5 + 0.5) * rect.height,
               };
             }),
-          stopRotate: () => { if (sceneRef.current) sceneRef.current.autoRotate = false; },
+          stopRotate: () => {
+            if (sceneRef.current) sceneRef.current.autoRotate = false;
+          },
           cameraZ: () => camera.position.z,
+          setCameraZ: (z: number) => {
+            camera.position.z = Math.max(CAMERA_DISTANCE.min, Math.min(CAMERA_DISTANCE.max, z));
+            rebuildPins();
+          },
+          zoomLevel: () => zoomFromCameraDistance(camera.position.z),
         };
       }
 
-      const openCardForPin = (p: PinEntry, sticky: boolean) => {
-        activeGroupRef.current = p.group;
-        clearHideTimer();
-        if (p.cluster.detailers.length === 1) {
-          setCard({ kind: 'single', detailer: p.cluster.detailers[0], sticky });
-        } else {
-          setCard({ kind: 'cluster', detailers: sortByTier(p.cluster.detailers), area: areaLabel(p.cluster), sticky });
-        }
-      };
-
-      // ─── HOVER / DRAG (pointer) ───
       let pointerActive = false;
       let dragMoved = false;
       let pointerStartX = 0;
@@ -500,11 +563,7 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
             sceneRef.current.autoRotate = false;
             sceneRef.current.lastInteraction = Date.now();
             clearHideTimer();
-            // Open (or switch) the hover card only when the pin changes, so we
-            // don't setState on every mousemove. Never clobber a sticky card.
-            if (!cardStickyRef.current && sceneRef.current.hoveredGroup !== p.group) {
-              openCardForPin(p, false);
-            }
+            if (!cardStickyRef.current && sceneRef.current.hoveredGroup !== p.group) openCardForPin(p.group, p.cluster, false);
             sceneRef.current.hoveredGroup = p.group;
           } else {
             sceneRef.current.hoveredGroup = null;
@@ -521,20 +580,12 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
         if (Math.sqrt(dx * dx + dy * dy) < 5) {
           const p = pickPin(e.clientX, e.clientY);
           if (p) {
-            if (p.cluster.detailers.length === 1) {
-              openCardForPin(p, true);
-            } else {
-              // Cluster: zoom toward it, rotate to center, and open its member
-              // list (sticky) so rows are clickable while it expands.
-              const targetZ = Math.max(1.6, camera.position.z * 0.55);
-              sceneRef.current.zoomTarget = targetZ;
-              sceneRef.current.targetRotation = { y: -p.cluster.lng * (Math.PI / 180) - Math.PI / 2, x: p.cluster.lat * (Math.PI / 180) * 0.5 };
-              sceneRef.current.autoRotate = false;
-              openCardForPin(p, true);
+            if (p.cluster.items.length === 1) openCardForPin(p.group, p.cluster, true);
+            else {
+              zoomTowardCluster(p.cluster);
+              openCardForPin(p.group, p.cluster, true);
             }
-          } else if (!cardStickyRef.current) {
-            closeCard();
-          }
+          } else if (!cardStickyRef.current) closeCard();
         }
       };
 
@@ -543,18 +594,15 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
         if (!cardStickyRef.current) scheduleHide(150);
       };
 
-      // ─── WHEEL ZOOM ───
       const handleWheel = (e: WheelEvent) => {
         if (!sceneRef.current) return;
         e.preventDefault();
         markInteraction();
         const factor = e.deltaY > 0 ? 1.1 : 1 / 1.1;
-        const nz = camera.position.z * factor;
-        camera.position.z = Math.max(1.2, Math.min(6.0, nz));
+        camera.position.z = Math.max(CAMERA_DISTANCE.min, Math.min(CAMERA_DISTANCE.max, camera.position.z * factor));
         sceneRef.current.zoomTarget = null;
       };
 
-      // ─── TOUCH ───
       let touchMode: 'none' | 'rotate' | 'pinch' = 'none';
       let touchLastX = 0;
       let touchLastY = 0;
@@ -569,8 +617,10 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
         if (e.touches.length === 1) {
           const t = e.touches[0];
           touchMode = 'rotate';
-          touchLastX = t.clientX; touchLastY = t.clientY;
-          touchStartX = t.clientX; touchStartY = t.clientY;
+          touchLastX = t.clientX;
+          touchLastY = t.clientY;
+          touchStartX = t.clientX;
+          touchStartY = t.clientY;
         } else if (e.touches.length === 2) {
           touchMode = 'pinch';
           const [t1, t2] = [e.touches[0], e.touches[1]];
@@ -587,7 +637,7 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
           const [t1, t2] = [e.touches[0], e.touches[1]];
           const d = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
           if (d > 0 && pinchStartDistance > 0) {
-            camera.position.z = Math.max(1.2, Math.min(6.0, pinchStartCameraZ * (pinchStartDistance / d)));
+            camera.position.z = Math.max(CAMERA_DISTANCE.min, Math.min(CAMERA_DISTANCE.max, pinchStartCameraZ * (pinchStartDistance / d)));
             sceneRef.current.zoomTarget = null;
           }
           return;
@@ -597,7 +647,8 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
           globe.rotation.y += (t.clientX - touchLastX) * 0.005;
           globe.rotation.x += (t.clientY - touchLastY) * 0.005;
           globe.rotation.x = Math.max(-1.2, Math.min(1.2, globe.rotation.x));
-          touchLastX = t.clientX; touchLastY = t.clientY;
+          touchLastX = t.clientX;
+          touchLastY = t.clientY;
           if ((Math.abs(t.clientX - touchStartX) > 6 || Math.abs(t.clientY - touchStartY) > 6) && !cardStickyRef.current) closeCard();
         }
       };
@@ -607,15 +658,12 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
         if (touchMode === 'rotate' && e.changedTouches.length > 0) {
           const t = e.changedTouches[0];
           if (Math.hypot(t.clientX - touchStartX, t.clientY - touchStartY) < 10) {
-            // Tap = open the same card as a click.
             const p = pickPin(t.clientX, t.clientY);
             if (p) {
-              if (p.cluster.detailers.length === 1) openCardForPin(p, true);
+              if (p.cluster.items.length === 1) openCardForPin(p.group, p.cluster, true);
               else {
-                const targetZ = Math.max(1.6, camera.position.z * 0.55);
-                sceneRef.current.zoomTarget = targetZ;
-                sceneRef.current.targetRotation = { y: -p.cluster.lng * (Math.PI / 180) - Math.PI / 2, x: p.cluster.lat * (Math.PI / 180) * 0.5 };
-                openCardForPin(p, true);
+                zoomTowardCluster(p.cluster);
+                openCardForPin(p.group, p.cluster, true);
               }
             } else if (!cardStickyRef.current) closeCard();
           }
@@ -623,15 +671,16 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
         if (e.touches.length === 1) {
           const t = e.touches[0];
           touchMode = 'rotate';
-          touchLastX = t.clientX; touchLastY = t.clientY;
-          touchStartX = t.clientX; touchStartY = t.clientY;
-        } else if (e.touches.length === 0) {
-          touchMode = 'none';
-        }
+          touchLastX = t.clientX;
+          touchLastY = t.clientY;
+          touchStartX = t.clientX;
+          touchStartY = t.clientY;
+        } else if (e.touches.length === 0) touchMode = 'none';
       };
 
       const dom = renderer.domElement;
       dom.style.cursor = 'grab';
+      dom.style.touchAction = 'none';
       dom.addEventListener('mousedown', handleMouseDown);
       dom.addEventListener('mousemove', handleMouseMove);
       dom.addEventListener('mouseup', handleMouseUp);
@@ -642,50 +691,39 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
       dom.addEventListener('touchend', handleTouchEnd, { passive: false });
       dom.addEventListener('touchcancel', handleTouchEnd, { passive: false });
 
-      let clusterRebuildTimer: any = null;
       const scheduleClusterRebuild = () => {
         if (clusterRebuildTimer) clearTimeout(clusterRebuildTimer);
         clusterRebuildTimer = setTimeout(() => {
-          if (!sceneRef.current) return;
-          buildPins();
-          sceneRef.current.lastClusterZ = camera.position.z;
-          // If a card is open, re-anchor it to the equivalent rebuilt pin (or
-          // close it if its cluster no longer exists as such).
-          reanchorCard();
+          if (disposed || !sceneRef.current) return;
+          rebuildPins();
         }, 200);
       };
 
-      // After a rebuild, find the pin whose cluster still contains the card's
-      // detailer(s) and re-point the anchor; otherwise drop a non-sticky card.
-      const reanchorCard = () => {
-        const c = cardStateRef.current;
-        if (!c) { activeGroupRef.current = null; return; }
-        const wantId = c.kind === 'single' ? c.detailer.id : c.detailers[0]?.id;
-        const match = pins.find((p) => p.cluster.detailers.some((d) => d.id === wantId));
-        if (match) activeGroupRef.current = match.group;
-        else if (!cardStickyRef.current) closeCard();
-      };
-
-      // Position the card next to its anchor pin every frame (imperative, no
-      // React re-render). Hidden when the pin faces away or is off-screen.
       const updateCardScreenPosition = () => {
         const cardEl = cardRef.current;
         const group = activeGroupRef.current;
         if (!cardEl) return;
-        if (!group || !cardStateRef.current) { cardEl.style.display = 'none'; return; }
+        if (!group || !cardStateRef.current) {
+          cardEl.style.display = 'none';
+          return;
+        }
         group.getWorldPosition(tmpV);
         globe.getWorldPosition(tmpCenter);
         camera.getWorldPosition(tmpCam);
-        // Front-facing test: camera→point dotted with outward normal.
         const facing = tmpCam.clone().sub(tmpV).dot(tmpV.clone().sub(tmpCenter));
-        if (facing <= 0) { cardEl.style.display = 'none'; return; }
+        if (facing <= 0) {
+          cardEl.style.display = 'none';
+          return;
+        }
         const proj = tmpV.clone().project(camera);
-        if (proj.z > 1) { cardEl.style.display = 'none'; return; }
+        if (proj.z > 1) {
+          cardEl.style.display = 'none';
+          return;
+        }
         const rect = el.getBoundingClientRect();
         const sx = (proj.x * 0.5 + 0.5) * rect.width;
         const sy = (-proj.y * 0.5 + 0.5) * rect.height;
         cardEl.style.display = 'block';
-        // Anchor to the right of the pin, flip left near the right edge.
         const cw = cardEl.offsetWidth || 240;
         const left = sx + cw + 24 > rect.width ? sx - cw - 16 : sx + 16;
         cardEl.style.left = `${Math.round(left)}px`;
@@ -698,7 +736,6 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
         if (!sceneRef.current) return;
         const s = sceneRef.current;
 
-        // Resume auto-rotate after 5s idle (unless a card is pinned open).
         if (!s.autoRotate && !cardStickyRef.current && !s.hoveredGroup && !pointerActive && touchMode === 'none' && Date.now() - s.lastInteraction > 5000) {
           s.autoRotate = true;
         }
@@ -714,25 +751,25 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
 
         if (s.zoomTarget != null) {
           const diff = s.zoomTarget - camera.position.z;
-          if (Math.abs(diff) < 0.01) { camera.position.z = s.zoomTarget; s.zoomTarget = null; }
-          else camera.position.z += diff * 0.1;
+          if (Math.abs(diff) < 0.5) {
+            camera.position.z = s.zoomTarget;
+            s.zoomTarget = null;
+          } else camera.position.z += diff * 0.1;
         }
 
-        const scaleFactor = camera.position.z / 3.5;
-        for (const p of s.pins) p.group.scale.setScalar(scaleFactor);
+        const scaleFactor = camera.position.z / CAMERA_DISTANCE.desktop;
+        for (const group of pinGroups) group.scale.setScalar(scaleFactor);
 
-        if (Math.abs(camera.position.z - s.lastClusterZ) > 0.2) {
-          s.lastClusterZ = camera.position.z;
-          scheduleClusterRebuild();
-        }
+        if (Math.floor(zoomFromCameraDistance(camera.position.z)) !== lastZoomFloor) scheduleClusterRebuild();
 
-        // Resolve a pending search focus once the camera/rotation have settled.
-        if (s.pendingFocus && !s.targetRotation && s.zoomTarget == null) {
+        if (s.pendingFocus && pinsSynced && !s.targetRotation && s.zoomTarget == null) {
           const code = (s.pendingFocus.code || '').toUpperCase();
           s.pendingFocus = null;
           if (code) {
-            const match = pins.find((p) => p.cluster.detailers.some((d) => (d.home_airport || '').toUpperCase() === code));
-            if (match) openCardForPin(match, true);
+            const match = pinGroups.find((group) =>
+              (group.userData.cluster as MapCluster<Detailer>).items.some((d) => (d.home_airport || '').toUpperCase() === code),
+            );
+            if (match) openCardForPin(match, match.userData.cluster as MapCluster<Detailer>, true);
           }
         }
 
@@ -751,11 +788,16 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
       };
       window.addEventListener('resize', handleResize);
       window.addEventListener('orientationchange', handleResize);
+      const resizeObserver = new ResizeObserver(() => handleResize());
+      resizeObserver.observe(el);
 
       (el as any).__globeCleanup = () => {
+        disposed = true;
+        if (clusterRebuildTimer) clearTimeout(clusterRebuildTimer);
         cancelAnimationFrame(frameId);
         window.removeEventListener('resize', handleResize);
         window.removeEventListener('orientationchange', handleResize);
+        resizeObserver.disconnect();
         dom.removeEventListener('mousedown', handleMouseDown);
         dom.removeEventListener('mousemove', handleMouseMove);
         dom.removeEventListener('mouseup', handleMouseUp);
@@ -765,9 +807,14 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
         dom.removeEventListener('touchmove', handleTouchMove);
         dom.removeEventListener('touchend', handleTouchEnd);
         dom.removeEventListener('touchcancel', handleTouchEnd);
+        disposePins(pinGroups);
+        canvasTexture.dispose();
+        (globe as { _destructor?: () => void })._destructor?.();
         renderer.dispose();
         if (el.contains(renderer.domElement)) el.removeChild(renderer.domElement);
         sceneRef.current = null;
+        rebuildRef.current = null;
+        if (process.env.NODE_ENV !== 'production' && (window as any).__globe) delete (window as any).__globe;
       };
     })();
 
@@ -778,25 +825,28 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
         delete (el as any).__globeCleanup;
       }
     };
+  }, []);
+
+  useEffect(() => {
+    rebuildRef.current?.();
   }, [detailers]);
 
-  // Drive search focus from the parent: animate to coords, zoom in, and (if a
-  // code is given) open that airport's card once settled.
   useEffect(() => {
     if (!focus || !sceneRef.current) return;
     const s = sceneRef.current;
+    const facing = rotationFor(focus.lat, focus.lng);
     s.autoRotate = false;
     s.lastInteraction = Date.now();
-    s.targetRotation = { y: -focus.lng * (Math.PI / 180) - Math.PI / 2, x: focus.lat * (Math.PI / 180) * 0.5 };
-    s.zoomTarget = Math.max(1.7, Math.min(camera_current(s), 2.2));
+    s.targetRotation = { x: facing.x, y: shortestAngle(s.globe.rotation.y, facing.y) };
+    s.zoomTarget = Math.max(170, Math.min(s.camera.position.z, 220));
     s.pendingFocus = focus;
   }, [focus]);
 
   const handleZoom = useCallback((dir: 'in' | 'out') => {
     if (!sceneRef.current) return;
     const cam = sceneRef.current.camera;
-    const factor = dir === 'in' ? 0.7 : 1 / 0.7; // ~30% per click
-    cam.position.z = Math.max(1.2, Math.min(6.0, cam.position.z * factor));
+    const factor = dir === 'in' ? 0.7 : 1 / 0.7;
+    cam.position.z = Math.max(CAMERA_DISTANCE.min, Math.min(CAMERA_DISTANCE.max, cam.position.z * factor));
     sceneRef.current.zoomTarget = null;
     sceneRef.current.lastInteraction = Date.now();
     sceneRef.current.autoRotate = false;
@@ -806,9 +856,8 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
 
   return (
     <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }}>
-      <div ref={mountRef} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }} />
+      <div ref={mountRef} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', touchAction: 'none' }} />
 
-      {/* Interactive pin card (anchored imperatively by updateCardScreenPosition) */}
       <div
         ref={cardRef}
         data-globe-card={card ? '1' : '0'}
@@ -881,10 +930,6 @@ export default function Globe({ detailers, focus, onReady }: GlobeProps) {
       </div>
     </div>
   );
-}
-
-function camera_current(s: any): number {
-  return s?.camera?.position?.z ?? 3.5;
 }
 
 const closeBtnStyle: CSSProperties = {
