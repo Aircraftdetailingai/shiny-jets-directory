@@ -12,6 +12,7 @@ type AirportRow = {
   gps_code: string | null;
   iata: string | null;
   local_code: string | null;
+  name: string | null;
   lat: number | string | null;
   lng: number | string | null;
   type: string | null;
@@ -20,7 +21,7 @@ type AirportRow = {
   iso_region: string | null;
 };
 
-type ResolvedAirport = { lat: number; lng: number; city: string | null; region: string | null };
+type ResolvedAirport = { lat: number; lng: number; city: string | null; region: string | null; name: string | null };
 
 // iso_region is like "US-CA" / "CA-ON"; the trailing segment is the state/province.
 function regionFromIso(iso: string | null): string | null {
@@ -53,7 +54,7 @@ async function resolveAirportCoords(
   const list = codes.join(',');
   const { data, error } = await supabase
     .from('airports')
-    .select('icao, gps_code, iata, local_code, lat, lng, type, scheduled_service, city, iso_region')
+    .select('icao, gps_code, iata, local_code, name, lat, lng, type, scheduled_service, city, iso_region')
     .or(`icao.in.(${list}),gps_code.in.(${list}),iata.in.(${list}),local_code.in.(${list})`);
 
   if (error) {
@@ -80,6 +81,7 @@ async function resolveAirportCoords(
       lng,
       city: a.city || null,
       region: regionFromIso(a.iso_region),
+      name: a.name || null,
     };
     const cur = best[code];
     if (
@@ -100,7 +102,9 @@ async function resolveAirportCoords(
   }
 
   const out: Record<string, ResolvedAirport> = {};
-  for (const [code, v] of Object.entries(best)) out[code] = { lat: v.lat, lng: v.lng, city: v.city, region: v.region };
+  for (const [code, v] of Object.entries(best)) {
+    out[code] = { lat: v.lat, lng: v.lng, city: v.city, region: v.region, name: v.name };
+  }
   return out;
 }
 
@@ -233,6 +237,7 @@ export async function GET() {
       lng: homeCoords?.lng ?? null,
       city: homeCoords?.city ?? null,
       region: homeCoords?.region ?? null,
+      airport_name: homeCoords?.name ?? null,
       theme_logo_url: undefined,
     };
   });
