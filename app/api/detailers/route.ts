@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabase } from '@/lib/supabase';
+import { DIRECTORY_GATE_COLUMNS, filterDirectoryEligible } from '@/lib/directory-gate';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // Dynamic (reads Supabase per origin request) but the response carries an
@@ -112,6 +113,7 @@ async function resolveAirportCoords(
 // from, but here so the globe never depends on the CRM API surface being
 // available, gated correctly, or non-truncated. Gate is exact:
 //   listed_in_directory = true AND slug IS NOT NULL AND status = 'active'
+//   AND isDirectoryEligible (Business only; trial, lite, and legacy free hidden)
 // Locations are LEFT-merged in a second query so detailers with zero active
 // service locations still appear in the response (the globe falls back to
 // home_airport coords, the card falls back to a textual service area).
@@ -124,7 +126,7 @@ export async function GET() {
   const { data: detailers, error } = await supabase
     .from('detailers')
     .select(
-      'id, name, company, country, home_airport, airports_served, plan, has_online_booking, logo_url, theme_logo_url, slug, directory_description, certifications, verified_finish, insurance_verified, operating_hours_per_week, google_rating, google_review_count',
+      `id, name, company, country, home_airport, airports_served, ${DIRECTORY_GATE_COLUMNS}, has_online_booking, logo_url, theme_logo_url, slug, directory_description, certifications, verified_finish, insurance_verified, operating_hours_per_week, google_rating, google_review_count`,
     )
     .eq('listed_in_directory', true)
     .eq('status', 'active')
@@ -139,8 +141,9 @@ export async function GET() {
   }
 
   // Never surface a listing without a real business name (it would render as
-  // blank / "null" on the globe and in lists).
-  const named = (detailers || []).filter((d) => {
+  // blank / "null" on the globe and in lists). Ineligible plans are dropped
+  // here, after the columns are loaded, and are not written back.
+  const named = filterDirectoryEligible(detailers || []).filter((d) => {
     const c = typeof d.company === 'string' ? d.company.trim() : '';
     return c !== '' && !/^(null|undefined)$/i.test(c);
   });
@@ -239,6 +242,10 @@ export async function GET() {
       region: homeCoords?.region ?? null,
       airport_name: homeCoords?.name ?? null,
       theme_logo_url: undefined,
+      subscription_status: undefined,
+      subscription_source: undefined,
+      free_trial_ends_at: undefined,
+      plan_expires_at: undefined,
     };
   });
 
