@@ -1,8 +1,10 @@
 // Server-only helpers that build the directory's public listing set, plus the
 // state / airport landing pages derived from it. Everything here comes from
-// real rows: listed_in_directory + active + slug + a non-blank business name.
-// Nothing is invented — a page only exists if at least one real listing backs it.
+// real rows: listed_in_directory + active + slug + a non-blank business name
+// + isDirectoryEligible (Business plan only). Nothing is invented — a page
+// only exists if at least one real listing backs it.
 import { getSupabase } from '@/lib/supabase';
+import { DIRECTORY_GATE_COLUMNS, filterDirectoryEligible, isDirectoryEligible, type DirectoryGateFields } from '@/lib/directory-gate';
 
 export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://directory.shinyjets.com';
 export const CRM_URL = process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.shinyjets.com';
@@ -61,7 +63,11 @@ type AirportRow = {
   city: string | null; iso_region: string | null; country: string | null;
 };
 
-type DetailerRow = { slug: string | null; company: string | null; home_airport: string | null };
+type DetailerRow = {
+  slug: string | null;
+  company: string | null;
+  home_airport: string | null;
+} & DirectoryGateFields;
 
 export function stateSlug(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -157,13 +163,13 @@ async function loadRows(): Promise<{ detailers: DetailerRow[]; airports: Airport
     if (fixture && (process.env.NODE_ENV !== 'production' || process.env.DIRECTORY_ALLOW_FIXTURE === '1')) {
       const fs = await import('fs');
       const j = JSON.parse(fs.readFileSync(fixture!, 'utf8'));
-      return { detailers: j.detailers || [], airports: j.airports || [] };
+      return { detailers: filterDirectoryEligible(j.detailers || []), airports: j.airports || [] };
     }
     return { detailers: [], airports: [] };
   }
   const { data, error } = await supabase
     .from('detailers')
-    .select('slug, company, home_airport')
+    .select(`slug, company, home_airport, ${DIRECTORY_GATE_COLUMNS}`)
     .eq('listed_in_directory', true)
     .eq('status', 'active')
     .not('slug', 'is', null)
@@ -172,7 +178,7 @@ async function loadRows(): Promise<{ detailers: DetailerRow[]; airports: Airport
     console.error('[directory/listings] detailers fetch error:', error.message);
     return { detailers: [], airports: [] };
   }
-  const detailers = (data || []) as DetailerRow[];
+  const detailers = filterDirectoryEligible((data || []) as DetailerRow[]);
   const codes = Array.from(new Set(detailers
     .map((d) => (d.home_airport || '').trim().toUpperCase())
     .filter((c) => /^[A-Z0-9-]{2,7}$/.test(c))));
@@ -198,6 +204,27 @@ export async function getDirectoryData(): Promise<DirectoryData> {
   const airportPages = buildAirportPages(listings);
   const statePages = buildStatePages(listings, airportPages);
   return { listings, airportPages, statePages };
+}
+
+/**
+ * Load gate columns for one detailer and apply isDirectoryEligible.
+ * False when the row is missing, the read fails, or the shop is not Business.
+ * Detail URLs treat false as 404. Does not write listed_in_directory.
+ */
+export async function isPublicDirectoryDetailer(id: string | null | undefined): Promise<boolean> {
+  if (!id) return false;
+  const supabase = getSupabase();
+  if (!supabase) return false;
+  const { data, error } = await supabase
+    .from('detailers')
+    .select(DIRECTORY_GATE_COLUMNS)
+    .eq('id', id)
+    .maybeSingle();
+  if (error || !data) {
+    if (error) console.error('[directory/listings] eligibility fetch error:', error.message);
+    return false;
+  }
+  return isDirectoryEligible(data);
 }
 
 /** Look up one airport code (as stored on a detailer) for profile pages. */
