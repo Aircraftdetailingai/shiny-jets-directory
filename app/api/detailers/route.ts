@@ -113,7 +113,7 @@ async function resolveAirportCoords(
 // from, but here so the globe never depends on the CRM API surface being
 // available, gated correctly, or non-truncated. Gate is exact:
 //   listed_in_directory = true AND slug IS NOT NULL AND status = 'active'
-//   AND isDirectoryEligible (Business only; trial, lite, and legacy free hidden)
+//   AND isDirectoryEligible (paying Lite/Pro, or Business; free and unpaid trials hidden)
 // Locations are LEFT-merged in a second query so detailers with zero active
 // service locations still appear in the response (the globe falls back to
 // home_airport coords, the card falls back to a textual service area).

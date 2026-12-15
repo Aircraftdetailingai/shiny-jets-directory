@@ -73,7 +73,7 @@ describe('normalizePlan', () => {
 });
 
 describe('isDirectoryEligible', () => {
-  it('hides trial, lite, and legacy free', () => {
+  it('hides unpaid trials and free accounts', () => {
     expect(isDirectoryEligible(trial, NOW)).toBe(false);
     expect(isDirectoryEligible(trialOnBusinessPlan, NOW)).toBe(false);
     expect(isDirectoryEligible({ ...trialOnBusinessPlan, subscription_status: 'TRIAL' }, NOW)).toBe(false);
@@ -81,16 +81,42 @@ describe('isDirectoryEligible', () => {
     expect(isDirectoryEligible(legacyFree, NOW)).toBe(false);
     expect(isDirectoryEligible({ ...legacyFree, plan: 'starter' }, NOW)).toBe(false);
     expect(isDirectoryEligible({ ...legacyFree, plan: 'trial' }, NOW)).toBe(false);
-    expect(isDirectoryEligible(lite, NOW)).toBe(false);
-    expect(isDirectoryEligible({ ...lite, plan: 'pro' }, NOW)).toBe(false);
+    expect(isDirectoryEligible({ plan: 'free', subscription_status: 'active', subscription_source: 'shopify' }, NOW)).toBe(false);
+    expect(isDirectoryEligible({ plan: 'free', subscription_status: 'expired', subscription_source: 'shopify' }, NOW)).toBe(false);
     expect(isDirectoryEligible(null, NOW)).toBe(false);
     expect(isDirectoryEligible({ plan: 'lite', subscription_status: 'comped', subscription_source: 'course_bundle' }, NOW)).toBe(false);
+    expect(isDirectoryEligible({ plan: 'pro', subscription_status: 'comped', subscription_source: 'comp_invite' }, NOW)).toBe(false);
+    expect(isDirectoryEligible({ plan: 'pro', subscription_status: 'complimentary', subscription_source: 'internal' }, NOW)).toBe(false);
+    expect(isDirectoryEligible({ plan: 'pro', subscription_status: 'none' }, NOW)).toBe(false);
+    expect(isDirectoryEligible({ plan: 'lite', subscription_status: 'trial', free_trial_ends_at: future }, NOW)).toBe(false);
+  });
+
+  it('shows a paying Lite or legacy pro shop', () => {
+    expect(isDirectoryEligible(lite, NOW)).toBe(true);
+    expect(isDirectoryEligible({ ...lite, plan: 'pro' }, NOW)).toBe(true);
+    expect(isDirectoryEligible({ plan: 'Pro', subscription_status: 'Active', subscription_source: 'shopify' }, NOW)).toBe(true);
+    expect(isDirectoryEligible({
+      plan: 'lite',
+      subscription_status: 'cancelled',
+      plan_expires_at: future,
+    }, NOW)).toBe(true);
+    expect(isDirectoryEligible({
+      plan: 'pro',
+      subscription_status: 'cancelled',
+      plan_expires_at: past,
+    }, NOW)).toBe(false);
+    expect(isDirectoryEligible({
+      plan: 'lite',
+      subscription_status: 'cancelled',
+    }, NOW)).toBe(false);
   });
 
   it('shows paid Business, legacy enterprise, and comped course_bundle', () => {
     expect(isDirectoryEligible(business, NOW)).toBe(true);
     expect(isDirectoryEligible({ ...business, free_trial_ends_at: past }, NOW)).toBe(true);
     expect(isDirectoryEligible({ plan: 'enterprise', subscription_status: 'active' }, NOW)).toBe(true);
+    expect(isDirectoryEligible({ plan: 'enterprise', subscription_status: 'complimentary', subscription_source: 'internal' }, NOW)).toBe(true);
+    expect(isDirectoryEligible({ plan: 'business', subscription_status: 'comped', subscription_source: 'internal' }, NOW)).toBe(true);
     expect(isDirectoryEligible(course, NOW)).toBe(true);
     const courseYearOnTrialEndsAt: Shop = {
       plan: 'business',
@@ -126,11 +152,11 @@ describe('isDirectoryEligible', () => {
     }, NOW)).toBe(true);
   });
 
-  it('keeps only paid Business and course bundle rows', () => {
+  it('keeps paying Lite, paid Business, and course bundle rows', () => {
     const visible = filterDirectoryEligible([
       trial, trialOnBusinessPlan, legacyFree, lite, business, course, unpaidBusinessClock,
     ], NOW);
-    expect(visible).toEqual([business, course]);
+    expect(visible).toEqual([lite, business, course]);
   });
 });
 
