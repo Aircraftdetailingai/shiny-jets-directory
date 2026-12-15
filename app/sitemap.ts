@@ -3,8 +3,8 @@ import { getDirectoryData, SITE_URL } from '@/lib/listings';
 
 export const revalidate = 300; // Regenerate every 5 minutes
 
-// Built from the same listing set as the pages: only listed, active detailers
-// with a real business name; landing pages only when >=1 real listing backs them.
+// Built from the same listing set as the pages: only Business, listed, active
+// detailers with a real business name; landing pages only when >=1 real listing backs them.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const { listings, statePages, airportPages } = await getDirectoryData();
   const now = new Date();

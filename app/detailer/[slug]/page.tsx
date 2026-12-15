@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { lookupAirport, realText, ORG_JSONLD } from '@/lib/listings';
+import { lookupAirport, realText, ORG_JSONLD, isPublicDirectoryDetailer } from '@/lib/listings';
 
 const CRM_URL = process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.shinyjets.com';
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://directory.shinyjets.com';
@@ -36,7 +36,12 @@ async function fetchDetailer(slug: string): Promise<Detailer | null> {
     });
     if (!res.ok) return null;
     const data = await res.json();
-    return data.detailer || null;
+    const detailer: Detailer | null = data.detailer || null;
+    if (!detailer) return null;
+    // The profile payload omits gate columns. Confirm Business eligibility
+    // from the row; an ineligible shop is a 404.
+    if (!(await isPublicDirectoryDetailer(detailer.id))) return null;
+    return detailer;
   } catch {
     return null;
   }
