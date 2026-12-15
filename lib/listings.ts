@@ -1,8 +1,8 @@
 // Server-only helpers that build the directory's public listing set, plus the
 // state / airport landing pages derived from it. Everything here comes from
 // real rows: listed_in_directory + active + slug + a non-blank business name
-// + isDirectoryEligible (Business plan only). Nothing is invented — a page
-// only exists if at least one real listing backs it.
+// + isDirectoryEligible (paying Lite/Pro, or Business including comps).
+// Nothing is invented — a page only exists if at least one real listing backs it.
 import { getSupabase } from '@/lib/supabase';
 import { DIRECTORY_GATE_COLUMNS, filterDirectoryEligible, isDirectoryEligible, type DirectoryGateFields } from '@/lib/directory-gate';
 
