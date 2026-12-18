@@ -1,0 +1,310 @@
+{
+  "kteb": {
+    "airportFacts": {
+      "source": "FAA Aeronautical Information Services airport data (nfdc.faa.gov airportDisplay), data effective 11/26/2026 - 12/24/2026",
+      "icao": "KTEB",
+      "iata": "TEB",
+      "faaId": "TEB",
+      "name": "Teterboro Airport",
+      "city": "Teterboro, NJ",
+      "elevation": "8.3 ft",
+      "coordinates": "40-51-0.367 N / 74-3-39 W",
+      "controlTower": "Airport traffic control tower; tower hours 24 Hours",
+      "fuel": "100LL, A",
+      "owner": "PORT AUTHORITY OF NY & NJ",
+      "runways": [
+        "01/19: 6997 x 150 ft, ASPH",
+        "06/24: 6014 x 150 ft, ASPH"
+      ],
+      "fbos": [
+        "Jet Aviation",
+        "Atlantic Aviation",
+        "Signature Aviation East",
+        "Signature Aviation West",
+        "Signature Aviation South"
+      ],
+      "fboSource": "AirNav KTEB FBO list (FAA-sourced, checked Dec 17 2026); lombardijet.com notes Meridian became Signature in 2024"
+    },
+    "bizjetContext": [
+      "Ranked #1 busiest US private-jet airport in September 2026 with 2,177 business-aviation arrivals (AceJet ADS-B ranking).",
+      "FAA: Landing Rights Airport, so international arrivals can clear customs here.",
+      "FAA remarks: aircraft capable of operating above 100,000 lb must certify operating weight under 100,000 lb; Stage 1 aircraft are not permitted; noise abatement rules in effect.",
+      "Traffic ranking source: https://acejet.com/airports/rankings/2026-9/ (arrivals only, excludes scheduled commercial service)."
+    ],
+    "questionsToAsk": {
+      "heading": "Questions to ask an aircraft detailer at Teterboro Airport (KTEB)",
+      "items": [
+        "Are you insured for work on the ramp or in the hangar at this airport, and can you show proof?",
+        "Which FBO is the aircraft parked at, and can your crew get ramp access there?",
+        "Which products and methods do you use on paint, acrylic windows, brightwork, leather and carpet?",
+        "Do you price by labor hours for my make and model, and what does the quote include?",
+        "How long will the job take, and does the aircraft need to be in a hangar?",
+        "Can you send before-and-after photos of similar aircraft?",
+        "Do you offer recurring care between trips?"
+      ]
+    }
+  },
+  "kvny": {
+    "airportFacts": {
+      "source": "FAA Aeronautical Information Services airport data (nfdc.faa.gov airportDisplay), data effective 11/26/2026 - 12/24/2026",
+      "icao": "KVNY",
+      "iata": "VNY",
+      "faaId": "VNY",
+      "name": "Van Nuys Airport",
+      "city": "Van Nuys, CA",
+      "elevation": "802.1 ft",
+      "coordinates": "34-12-35.3 N / 118-29-23.9 W",
+      "controlTower": "Airport traffic control tower; tower hours 0600-2245",
+      "fuel": "100LL, A, UL94",
+      "owner": "LOS ANGELES WORLD ARPTS",
+      "runways": [
+        "16L/34R: 4013 x 75 ft, ASPH",
+        "16R/34L: 8001 x 150 ft, ASPH"
+      ],
+      "fbos": [
+        "Clay Lacy Aviation",
+        "Signature Flight Support",
+        "Jet Aviation"
+      ],
+      "fboSource": "Van Nuys Airport official site, iflyvny.com/business-directory/fixed-based-operators (checked Dec 17 2026). AirNav also lists Signature West, Signature VNY North, Jet Aviation Van Nuys and Prime Appearance"
+    },
+    "bizjetContext": [
+      "Ranked #7 busiest US private-jet airport in September 2026 with 906 business-aviation arrivals (AceJet ADS-B ranking).",
+      "FAA remarks: extreme noise sensitive area; jets are asked to avoid departures and arrivals between 11 PM and 7 AM; landing fees in effect since 3/1/2026.",
+      "Traffic ranking source: https://acejet.com/airports/rankings/2026-9/ (arrivals only, excludes scheduled commercial service)."
+    ],
+    "questionsToAsk": {
+      "heading": "Questions to ask an aircraft detailer at Van Nuys Airport (KVNY)",
+      "items": [
+        "Are you insured for work on the ramp or in the hangar at this airport, and can you show proof?",
+        "Is the aircraft on the ramp or in a hangar, and does the airport or FBO charge for water or wash-rack use?",
+        "Which products and methods do you use on paint, acrylic windows, brightwork, leather and carpet?",
+        "Do you price by labor hours for my make and model, and what does the quote include?",
+        "How long will the job take, and does the aircraft need to be in a hangar?",
+        "Can you send before-and-after photos of similar aircraft?",
+        "Do you offer recurring care between trips?"
+      ]
+    }
+  },
+  "kdal": {
+    "airportFacts": {
+      "source": "FAA Aeronautical Information Services airport data (nfdc.faa.gov airportDisplay), data effective 11/26/2026 - 12/24/2026",
+      "icao": "KDAL",
+      "iata": "DAL",
+      "faaId": "DAL",
+      "name": "Dallas Love Field",
+      "city": "Dallas, TX",
+      "elevation": "486.9 ft",
+      "coordinates": "32-50-45.401 N / 96-51-3.156 W",
+      "controlTower": "Airport traffic control tower; tower hours 24 Hours",
+      "fuel": "100LL, A",
+      "owner": "CITY OF DALLAS",
+      "runways": [
+        "13L/31R: 7752 x 150 ft, CONC",
+        "13R/31L: 8800 x 150 ft, CONC"
+      ],
+      "fbos": [
+        "Atlantic Aviation",
+        "Business Jet",
+        "Jet Aviation",
+        "Signature Aviation (Terminals 1, 2 and 4)",
+        "Million Air Dallas"
+      ],
+      "fboSource": "AirNav KDAL FBO list (checked Dec 17 2026); AirNav notes Signature Terminal 3 is charter-only"
+    },
+    "bizjetContext": [
+      "Ranked #10 busiest US private-jet airport in September 2026 with 703 business-aviation arrivals (AceJet ADS-B ranking).",
+      "FAA: control tower open 24 hours.",
+      "FAA remarks: noise sensitive areas in all quadrants; jets and aircraft over 12,500 lb use runway 13R/31L between 2100 and 0600 local.",
+      "Traffic ranking source: https://acejet.com/airports/rankings/2026-9/ (arrivals only, excludes scheduled commercial service)."
+    ],
+    "questionsToAsk": {
+      "heading": "Questions to ask an aircraft detailer at Dallas Love Field (KDAL)",
+      "items": [
+        "Are you insured for work on the ramp or in the hangar at this airport, and can you show proof?",
+        "Which FBO or hangar is the aircraft at, and are there ramp rules for water or runoff you need to follow?",
+        "Which products and methods do you use on paint, acrylic windows, brightwork, leather and carpet?",
+        "Do you price by labor hours for my make and model, and what does the quote include?",
+        "How long will the job take, and does the aircraft need to be in a hangar?",
+        "Can you send before-and-after photos of similar aircraft?",
+        "Do you offer recurring care between trips?"
+      ]
+    }
+  },
+  "kslc": {
+    "airportFacts": {
+      "source": "FAA Aeronautical Information Services airport data (nfdc.faa.gov airportDisplay), data effective 11/26/2026 - 12/24/2026",
+      "icao": "KSLC",
+      "iata": "SLC",
+      "faaId": "SLC",
+      "name": "Salt Lake City International Airport",
+      "city": "Salt Lake City, UT",
+      "elevation": "4230.9 ft",
+      "coordinates": "40-47-18.216 N / 111-58-39.984 W",
+      "controlTower": "Airport traffic control tower; tower hours 24 Hours",
+      "fuel": "100LL, A++, A1+",
+      "owner": "SALT LAKE CITY",
+      "runways": [
+        "14/32: 4893 x 150 ft, ASPH",
+        "16L/34R: 12002 x 150 ft, ASPH",
+        "16R/34L: 12000 x 150 ft, CONC",
+        "17/35: 9596 x 150 ft, ASPH"
+      ],
+      "fbos": [
+        "Atlantic Aviation",
+        "Signature Aviation"
+      ],
+      "fboSource": "SLC Airport official site, slcairport.com/about-the-airport/general-aviation/ (\"two full-service fixed base operators\"); AirNav KSLC agrees"
+    },
+    "bizjetContext": [
+      "Ranked #17 busiest US private-jet airport in September 2026 with 590 business-aviation arrivals (AceJet ADS-B ranking).",
+      "FAA: Landing Rights Airport; control tower open 24 hours.",
+      "High-elevation field; winter de-icing residue and road film are common reasons owners book an exterior wash.",
+      "Traffic ranking source: https://acejet.com/airports/rankings/2026-9/ (arrivals only, excludes scheduled commercial service)."
+    ],
+    "questionsToAsk": {
+      "heading": "Questions to ask an aircraft detailer at Salt Lake City International Airport (KSLC)",
+      "items": [
+        "Are you insured for work on the ramp or in the hangar at this airport, and can you show proof?",
+        "Can you work around de-icing fluid residue and winter ramp restrictions?",
+        "Which products and methods do you use on paint, acrylic windows, brightwork, leather and carpet?",
+        "Do you price by labor hours for my make and model, and what does the quote include?",
+        "How long will the job take, and does the aircraft need to be in a hangar?",
+        "Can you send before-and-after photos of similar aircraft?",
+        "Do you offer recurring care between trips?"
+      ]
+    }
+  },
+  "klas": {
+    "airportFacts": {
+      "source": "FAA Aeronautical Information Services airport data (nfdc.faa.gov airportDisplay), data effective 11/26/2026 - 12/24/2026",
+      "icao": "KLAS",
+      "iata": "LAS",
+      "faaId": "LAS",
+      "name": "Harry Reid International Airport",
+      "city": "Las Vegas, NV",
+      "elevation": "2183.1 ft",
+      "coordinates": "36-4-49.234 N / 115-9-8.815 W",
+      "controlTower": "Airport traffic control tower; tower hours 24 Hours",
+      "fuel": "100, 100LL, A1+",
+      "owner": "CLARK COUNTY",
+      "runways": [
+        "01L/19R: 9770 x 150 ft, CONC",
+        "01R/19L: 9769 x 150 ft, CONC",
+        "08L/26R: 14835 x 150 ft, CONC",
+        "08R/26L: 10526 x 150 ft, CONC"
+      ],
+      "fbos": [
+        "Signature Aviation",
+        "Atlantic Aviation"
+      ],
+      "fboSource": "AirNav KLAS FBO list (checked Dec 17 2026); FAA remarks refer to \"either FBO\""
+    },
+    "bizjetContext": [
+      "Ranked #18 busiest US private-jet airport in September 2026 with 583 business-aviation arrivals (AceJet ADS-B ranking).",
+      "FAA: Landing Rights Airport; control tower open 24 hours.",
+      "FAA remarks: GA parking is very limited; during special-event PPR programs transient aircraft need a PPR number from an FBO.",
+      "Traffic ranking source: https://acejet.com/airports/rankings/2026-9/ (arrivals only, excludes scheduled commercial service)."
+    ],
+    "questionsToAsk": {
+      "heading": "Questions to ask an aircraft detailer at Harry Reid International Airport (KLAS)",
+      "items": [
+        "Are you insured for work on the ramp or in the hangar at this airport, and can you show proof?",
+        "Is the aircraft staying overnight or turning quickly, and how long will you have it?",
+        "Which products and methods do you use on paint, acrylic windows, brightwork, leather and carpet?",
+        "Do you price by labor hours for my make and model, and what does the quote include?",
+        "How long will the job take, and does the aircraft need to be in a hangar?",
+        "Can you send before-and-after photos of similar aircraft?",
+        "Do you offer recurring care between trips?"
+      ]
+    }
+  },
+  "kopf": {
+    "airportFacts": {
+      "source": "FAA Aeronautical Information Services airport data (nfdc.faa.gov airportDisplay), data effective 11/26/2026 - 12/24/2026",
+      "icao": "KOPF",
+      "iata": "OPF",
+      "faaId": "OPF",
+      "name": "Miami-Opa Locka Executive Airport",
+      "city": "Miami, FL",
+      "elevation": "8 ft",
+      "coordinates": "25-54-26.7 N / 80-16-41.6 W",
+      "controlTower": "Airport traffic control tower; tower hours 0700-2300",
+      "fuel": "100LL, A",
+      "owner": "MIAMI-DADE COUNTY",
+      "runways": [
+        "09L/27R: 8002 x 150 ft, ASPH",
+        "09R/27L: 4309 x 100 ft, ASPH",
+        "12/30: 6800 x 150 ft, ASPH"
+      ],
+      "fbos": [
+        "Atlantic Aviation",
+        "Signature Aviation",
+        "Jet Aviation",
+        "Fontainebleau Aviation",
+        "JHSF Private Aviation Terminal"
+      ],
+      "fboSource": "AirNav KOPF FBO list (checked Dec 17 2026)"
+    },
+    "bizjetContext": [
+      "Ranked #25 busiest US private-jet airport in September 2026 with 553 business-aviation arrivals (AceJet ADS-B ranking).",
+      "FAA: Landing Rights Airport.",
+      "South Florida sun, salt air and humidity speed up oxidation and water spotting, which is why paint correction and coatings come up often here.",
+      "Traffic ranking source: https://acejet.com/airports/rankings/2026-9/ (arrivals only, excludes scheduled commercial service)."
+    ],
+    "questionsToAsk": {
+      "heading": "Questions to ask an aircraft detailer at Miami-Opa Locka Executive Airport (KOPF)",
+      "items": [
+        "Are you insured for work on the ramp or in the hangar at this airport, and can you show proof?",
+        "How do you protect paint and brightwork from salt air and sun between details?",
+        "Which products and methods do you use on paint, acrylic windows, brightwork, leather and carpet?",
+        "Do you price by labor hours for my make and model, and what does the quote include?",
+        "How long will the job take, and does the aircraft need to be in a hangar?",
+        "Can you send before-and-after photos of similar aircraft?",
+        "Do you offer recurring care between trips?"
+      ]
+    }
+  },
+  "ksdl": {
+    "airportFacts": {
+      "source": "FAA Aeronautical Information Services airport data (nfdc.faa.gov airportDisplay), data effective 11/26/2026 - 12/24/2026",
+      "icao": "KSDL",
+      "iata": "SCF",
+      "faaId": "SDL",
+      "name": "Scottsdale Airport",
+      "city": "Scottsdale, AZ",
+      "elevation": "1510.1 ft",
+      "coordinates": "33-37-22.371 N / 111-54-37.911 W",
+      "controlTower": "Airport traffic control tower; tower hours 0600-2100",
+      "fuel": "100LL, A1+",
+      "owner": "CITY OF SCOTTSDALE",
+      "runways": [
+        "03/21: 8249 x 100 ft, ASPH"
+      ],
+      "fbos": [
+        "Jet Aviation",
+        "Atlantic Aviation",
+        "Signature Flight Support"
+      ],
+      "fboSource": "City of Scottsdale airport brochure (scottsdaleaz.gov, \"Top-tier FBOs: Jet Aviation, Atlantic Aviation, and Signature Flight Support\"); AirNav KSDL lists the same three on the field"
+    },
+    "bizjetContext": [
+      "Ranked #33 busiest US private-jet airport in September 2026 with 462 business-aviation arrivals (AceJet ADS-B ranking).",
+      "FAA remarks: voluntary noise abatement curfew 2200-0600; aircraft operating above 75,000 lb need PPR.",
+      "Desert dust and strong UV are common reasons owners book exterior washes and paint protection here.",
+      "Traffic ranking source: https://acejet.com/airports/rankings/2026-9/ (arrivals only, excludes scheduled commercial service)."
+    ],
+    "questionsToAsk": {
+      "heading": "Questions to ask an aircraft detailer at Scottsdale Airport (KSDL)",
+      "items": [
+        "Are you insured for work on the ramp or in the hangar at this airport, and can you show proof?",
+        "How do you handle desert dust and UV damage on paint and interior leather?",
+        "Which products and methods do you use on paint, acrylic windows, brightwork, leather and carpet?",
+        "Do you price by labor hours for my make and model, and what does the quote include?",
+        "How long will the job take, and does the aircraft need to be in a hangar?",
+        "Can you send before-and-after photos of similar aircraft?",
+        "Do you offer recurring care between trips?"
+      ]
+    }
+  }
+}

@@ -1,6 +1,14 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import AirportEnrichment from '@/components/AirportEnrichment';
 import ListingLinks from '@/components/ListingLinks';
+import {
+  enrichedPlaceDescription,
+  enrichedPlaceTitle,
+  getAirportEnrichment,
+  standardPlaceDescription,
+  standardPlaceTitle,
+} from '@/lib/airport-enrichment';
 import { getDirectoryData, SITE_URL, ORG_JSONLD, US_STATE_NAMES, stateSlug, type AirportPage, type StatePage } from '@/lib/listings';
 
 export const revalidate = 300;
@@ -38,8 +46,9 @@ export async function generateMetadata({ params }: { params: Promise<{ place: st
   const url = `${SITE_URL}/aircraft-detailers/${r.page.slug}`;
   const n = r.page.listings.length;
   const where = r.kind === 'state' ? r.page.stateName : airportLabel(r.page);
-  const title = `Aircraft Detailers ${r.kind === 'state' ? 'in' : 'at'} ${where} | Shiny Jets Directory`;
-  const description = `${n} aircraft detailer${n === 1 ? '' : 's'} listed in the Shiny Jets directory ${r.kind === 'state' ? 'in' : 'at'} ${where}. View each listing and request a quote online.`;
+  const enriched = r.kind === 'airport' && getAirportEnrichment(r.page.slug);
+  const title = enriched ? enrichedPlaceTitle(where) : standardPlaceTitle(r.kind, where);
+  const description = enriched ? enrichedPlaceDescription(n, where) : standardPlaceDescription(r.kind, n, where);
   return {
     title: { absolute: title },
     description,
@@ -74,6 +83,8 @@ export default async function PlacePage({ params }: { params: Promise<{ place: s
     siblings.push({ href: `/aircraft-detailers/${r.state.slug}`, label: `All of ${r.state.stateName}` });
     for (const a of r.state.airports) if (a.slug !== r.page.slug) siblings.push({ href: `/aircraft-detailers/${a.slug}`, label: airportLabel(a) });
   }
+
+  const enrichment = r.kind === 'airport' ? getAirportEnrichment(r.page.slug) : null;
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -122,6 +133,14 @@ export default async function PlacePage({ params }: { params: Promise<{ place: s
           Open a listing to request a quote.
         </p>
         <ListingLinks listings={listings} />
+        {enrichment && r.kind === 'airport' && (
+          <AirportEnrichment
+            enrichment={enrichment}
+            listings={listings}
+            airportName={r.page.airport.name || enrichment.airportFacts.name}
+            airportCode={r.page.airport.code}
+          />
+        )}
         {siblings.length > 0 && (
           <section className="mt-10">
             <h2 className="text-lg font-light mb-3">{r.kind === 'state' ? `Airports in ${r.page.stateName}` : `More in ${r.state?.stateName}`}</h2>
