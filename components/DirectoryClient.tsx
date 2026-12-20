@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import type { GlobeFocus } from '@/components/Globe';
 import { Detailer, detailerSlug, detailerPlace, detailerCoords, distanceMiles } from '@/lib/detailer';
+import { HOME_H1, HOME_INTRO } from '@/lib/homepage';
 import { searchDirectory } from '@/lib/search';
 
 const Globe = dynamic(() => import('@/components/Globe'), { ssr: false });
@@ -157,9 +158,9 @@ export default function DirectoryClient() {
   const loading = dataLoading || !globeReady;
 
   return (
-    <div className="h-screen bg-[#0a0e1a] overflow-hidden">
+    <div className="h-screen bg-[#0a0e1a] overflow-hidden flex flex-col">
       {/* Header band */}
-      <div className="absolute top-0 left-0 right-0 z-40 bg-[#0a0e1a] border-b border-white/5" style={{ height: '220px' }}>
+      <div className="relative z-40 shrink-0 bg-[#0a0e1a] border-b border-white/5">
         <div className="flex items-center justify-between px-6 py-3">
           <a href="https://shinyjets.com" className="flex items-center">
             <img src="/logos/shiny-jets-dark.png" alt="Shiny Jets" className="h-8 object-contain" />
@@ -168,9 +169,9 @@ export default function DirectoryClient() {
             List Your Business
           </a>
         </div>
-        <div className="text-center px-6 pt-3">
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-light text-white tracking-tight mb-2">Find an Aircraft Detailer</h1>
-          <p className="text-white/50 text-xs sm:text-sm mb-3 max-w-lg mx-auto">Browse aircraft detailers listed in the Shiny Jets directory and request a quote online</p>
+        <div className="text-center px-6 pt-2 pb-4">
+          <h1 className="text-2xl sm:text-3xl md:text-4xl font-light text-white tracking-tight mb-2">{HOME_H1}</h1>
+          <p className="text-white/50 text-xs sm:text-sm leading-relaxed mb-3 max-w-3xl mx-auto">{HOME_INTRO}</p>
           <form onSubmit={handleSearch} className="max-w-md mx-auto flex gap-2">
             <input
               type="text"
@@ -185,7 +186,7 @@ export default function DirectoryClient() {
       </div>
 
       {/* Globe area */}
-      <div className="absolute left-0 right-0 bottom-0" style={{ top: '220px' }}>
+      <div className="relative flex-1 min-h-0">
         {!dataLoading && <Globe detailers={detailers} focus={focus} onReady={onGlobeReady} />}
 
         {loading && (

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
+import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/homepage";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -12,18 +13,18 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || 'https://directory.shinyjet
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "Find an Aircraft Detailer by Airport | Shiny Jets Directory",
-  description: "Browse aircraft detailers listed in the Shiny Jets directory. Search by home airport and request a quote online.",
+  title: HOME_TITLE,
+  description: HOME_DESCRIPTION,
   alternates: { canonical: '/' },
   openGraph: {
     type: 'website',
     url: SITE_URL,
     siteName: 'Shiny Jets Directory',
-    title: 'Find an Aircraft Detailer by Airport | Shiny Jets Directory',
-    description: 'Browse aircraft detailers listed in the Shiny Jets directory. Search by home airport and request a quote online.',
+    title: HOME_TITLE,
+    description: HOME_DESCRIPTION,
     images: [{ url: '/logos/shiny-jets-dark.png', alt: 'Shiny Jets' }],
   },
-  twitter: { card: 'summary', title: 'Find an Aircraft Detailer by Airport | Shiny Jets Directory' },
+  twitter: { card: 'summary', title: HOME_TITLE, description: HOME_DESCRIPTION },
 };
 
 export default function RootLayout({
