@@ -284,23 +284,26 @@ describe('control pages stay unenriched', () => {
 
   it('renders a state page with no airport enrichment', async () => {
     const html = await renderPlace('california');
-    expect(html).toContain('Aircraft Detailers in California');
-    expect(html).toContain('with a home airport in California');
+    expect(html).toContain('Aircraft Detailing &amp; Jet Detailers in California');
+    expect(html).toContain('Browse 1 aircraft detailing shops across California');
     expect(html).toContain('href="/detailer/aero-shine-aircraft-detailing-llc"');
     expect(html).toContain('Airports in California');
     expect(html).toContain('href="/aircraft-detailers/kvny"');
+    expect(html).toContain('id="state-faq"');
+    expect(html).toContain('FAQPage');
+    expect(html).toContain(`${CRM_URL}/signup`);
     expect(html).not.toContain('id="airport-enrichment"');
     expect(html).not.toContain('FAA Airport Facts');
     expect(html).not.toContain('Published Price Ranges');
-    expect(html).not.toContain('FAQPage');
     expect(html).not.toContain('Clay Lacy');
-    expect(html).not.toContain(`${CRM_URL}/signup`);
-    expect(html).not.toContain('Get listed');
+    expect(html).not.toContain('Are you an aircraft detailer');
 
     const meta = await generateMetadata({ params: Promise.resolve({ place: 'california' }) });
-    expect(meta.title).toEqual({ absolute: 'Aircraft Detailers in California | Shiny Jets Directory' });
+    expect(meta.title).toEqual({
+      absolute: 'Aircraft Detailing in California — 1 Shops (LA, San Diego & Bay Area) | Shiny Jets',
+    });
     expect(meta.description).toBe(
-      '1 aircraft detailer listed in the Shiny Jets directory in California. View each listing and request a quote online.',
+      'Compare 1 aircraft & jet detailers in California across Van Nuys (KVNY), Chino (KCNO), San Diego (KMYF), San Jose (KSJC) & more. Request a custom quote online.',
     );
     expect(meta.alternates).toEqual({ canonical: `${SITE_URL}/aircraft-detailers/california` });
   });
