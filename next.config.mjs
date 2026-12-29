@@ -1,3 +1,4 @@
+import { withSentryConfig } from '@sentry/nextjs/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -7,6 +8,9 @@ const stub = (name) => path.join(root, 'lib/stubs', name);
 /** @type {import('next').NextConfig} */
 const CRM = 'https://crm.shinyjets.com';
 const nextConfig = {
+  experimental: {
+    instrumentationHook: true,
+  },
   webpack: (config) => {
     // three-globe statically imports hex binning (h3), WebGPU heatmaps, and
     // label/HTML helpers. This globe only uses the sphere, the objects layer,
@@ -41,4 +45,12 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  org: process.env.SENTRY_ORG || 'shiny-jets',
+  project: process.env.SENTRY_PROJECT || 'shiny-jets-directory',
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  // No Sentry auth token is configured, so source maps are neither generated nor uploaded.
+  sourcemaps: { disable: true },
+  silent: true,
+  telemetry: false,
+});

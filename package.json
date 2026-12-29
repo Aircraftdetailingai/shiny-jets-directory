@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@sentry/nextjs": "^11.30.0",
     "@supabase/supabase-js": "^2.105.4",
     "@types/three": "^0.183.1",
     "fuse.js": "^7.1.0",
