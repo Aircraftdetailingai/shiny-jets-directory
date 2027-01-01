@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { DIRECTORY_INDEPENDENCE_NOTICE } from '@/lib/directory-notice';
 import {
   HOME_CTA_BODY,
   HOME_CTA_BUTTON,
@@ -85,6 +86,8 @@ describe('homepage SEO, FAQ, and detailer CTA', () => {
     expect(html).toContain(`<h1`);
     expect(html).toContain(HOME_H1);
     expect(html).toContain(HOME_INTRO);
+    expect(html).toContain(DIRECTORY_INDEPENDENCE_NOTICE);
+    expect(html.indexOf(DIRECTORY_INDEPENDENCE_NOTICE)).toBeLessThan(html.indexOf('<h1'));
     expect(html).not.toContain('vetted');
 
     const faqStart = html.indexOf('id="homepage-faq"');

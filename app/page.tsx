@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import DirectoryClient from '@/components/DirectoryClient';
+import DirectoryIndependenceNotice from '@/components/DirectoryIndependenceNotice';
 import ListingLinks from '@/components/ListingLinks';
 import {
   HOME_CTA_BODY,
@@ -64,6 +65,7 @@ export default async function HomePage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <DirectoryIndependenceNotice className="bg-[#0a0e1a] text-white/60 text-xs text-center px-6 py-2 border-b border-white/5" />
       <DirectoryClient />
       <section className="bg-[#0a0e1a] text-white border-t border-white/5">
         <div className="max-w-5xl mx-auto px-6 py-10">
