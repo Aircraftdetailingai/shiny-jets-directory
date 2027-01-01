@@ -60,6 +60,8 @@ export default function DirectoryClient() {
     // Default the All-detailers panel open on mobile (map-only is unusable
     // there and hides the no-home-airport detailers).
     if (typeof window !== 'undefined' && window.innerWidth < 768) setPanelOpen(true);
+    const q = new URLSearchParams(window.location.search).get('q');
+    if (q) setSearch(q);
   }, []);
 
   useEffect(() => {
@@ -80,10 +82,9 @@ export default function DirectoryClient() {
 
   const onGlobeReady = useCallback(() => setGlobeReady(true), []);
 
-  const handleSearch = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      const raw = search.trim();
+  const runSearch = useCallback(
+    async (rawInput: string) => {
+      const raw = rawInput.trim();
       const code = raw.toUpperCase();
       if (raw.length < 2) return;
 
@@ -129,8 +130,22 @@ export default function DirectoryClient() {
         setSearchInfo({ matches: [], message: `Couldn't look up "${code}".` });
       }
     },
-    [search, detailers],
+    [detailers],
   );
+
+  const handleSearch = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault();
+      await runSearch(search);
+    },
+    [runSearch, search],
+  );
+
+  useEffect(() => {
+    if (dataLoading) return;
+    const q = new URLSearchParams(window.location.search).get('q');
+    if (q) void runSearch(q);
+  }, [dataLoading, runSearch]);
 
   const focusDetailer = useCallback((d: Detailer) => {
     const c = detailerCoords(d);
@@ -172,7 +187,7 @@ export default function DirectoryClient() {
         <div className="text-center px-6 pt-2 pb-4">
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-light text-white tracking-tight mb-2">{HOME_H1}</h1>
           <p className="text-white/50 text-xs sm:text-sm leading-relaxed mb-3 max-w-3xl mx-auto">{HOME_INTRO}</p>
-          <form onSubmit={handleSearch} className="max-w-md mx-auto flex gap-2">
+          <form id="directory-search" onSubmit={handleSearch} className="max-w-md mx-auto flex gap-2">
             <input
               type="text"
               value={search}
