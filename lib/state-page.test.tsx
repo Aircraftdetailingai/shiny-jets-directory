@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { DIRECTORY_INDEPENDENCE_NOTICE } from '@/lib/directory-notice';
 import {
   CRM_URL,
   SITE_URL,
@@ -203,6 +204,8 @@ describe('rendered state pages', () => {
 
     expect(html).toContain(copy.h1);
     expect(html).toContain(copy.intro);
+    expect(html).toContain(DIRECTORY_INDEPENDENCE_NOTICE);
+    expect(html.indexOf(DIRECTORY_INDEPENDENCE_NOTICE)).toBeLessThan(html.indexOf('<h1'));
     expect(html).toContain('href="/aircraft-detailing-services"');
     expect(html).toContain('Aircraft Detailing Services, Explained for Owners and Operators');
     expect(html).toContain(`Airports in ${page.stateName}`);
@@ -255,6 +258,7 @@ describe('rendered state pages', () => {
     expect(html).not.toContain('FAQPage');
     expect(html).not.toContain(`${CRM_URL}/signup`);
     expect(html).not.toContain('href="/aircraft-detailing-services"');
+    expect(html).not.toContain(DIRECTORY_INDEPENDENCE_NOTICE);
 
     const meta = await generateMetadata({ params: Promise.resolve({ place: 'ksav' }) });
     expect(meta.title).toEqual({

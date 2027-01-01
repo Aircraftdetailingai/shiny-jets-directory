@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import AirportEnrichment from '@/components/AirportEnrichment';
+import DirectoryIndependenceNotice from '@/components/DirectoryIndependenceNotice';
 import ListingLinks from '@/components/ListingLinks';
 import {
   enrichedPlaceDescription,
@@ -138,6 +139,9 @@ export default async function PlacePage({ params }: { params: Promise<{ place: s
           </a>
           <a href="/" className="text-xs text-white/60 hover:text-white">&larr; Back to directory</a>
         </div>
+        {r.kind === 'state' && (
+          <DirectoryIndependenceNotice className="max-w-5xl mx-auto px-6 pb-3 text-xs text-white/60" />
+        )}
       </header>
       <main className="max-w-5xl mx-auto px-6 py-8 md:py-12">
         <nav aria-label="Breadcrumb" className="text-xs text-white/40 mb-4">
