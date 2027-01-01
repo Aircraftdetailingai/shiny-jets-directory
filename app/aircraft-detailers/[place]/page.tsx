@@ -10,6 +10,7 @@ import {
   standardPlaceTitle,
 } from '@/lib/airport-enrichment';
 import { getDirectoryData, SITE_URL, ORG_JSONLD, US_STATE_NAMES, stateSlug, type AirportPage, type StatePage } from '@/lib/listings';
+import { SERVICES_PATH, SERVICES_STATE_LINK_LABEL } from '@/lib/aircraft-detailing-services';
 import {
   STATE_CTA_BODY,
   STATE_CTA_BUTTON,
@@ -155,6 +156,11 @@ export default async function PlacePage({ params }: { params: Promise<{ place: s
               ? `${listings.length} aircraft detailer${listings.length === 1 ? '' : 's'} listed in the Shiny Jets directory with ${r.page.airport.code} as their home airport. Open a listing to request a quote.`
               : null}
         </p>
+        {r.kind === 'state' && (
+          <p className="text-sm text-white/60 mb-8">
+            <a href={SERVICES_PATH} className="text-blue-400 hover:text-blue-300">{SERVICES_STATE_LINK_LABEL}</a>
+          </p>
+        )}
         <ListingLinks listings={listings} />
         {enrichment && r.kind === 'airport' && (
           <AirportEnrichment
